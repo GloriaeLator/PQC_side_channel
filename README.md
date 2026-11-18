@@ -1,2 +1,183 @@
-# PQC_side_channel
-Will we crack Kyber
+# Kyber (ML-KEM) PWM Side-Channel Challenge — Progress
+
+Recover all 256 coefficients of a withheld secret polynomial `s` from power
+traces of a hardware pointwise multiplication `F(s, u)`, given the public inputs
+`u`, the observation vectors, and the known algorithm for `F` — **without ever
+observing `OUT`**. Hint: `s[0] = 838`, `s[1] = 2478`.
+
+- Data: `cw305_traces_ML_KEM_PWM.csv` (30001 × 1500 power samples) and
+  `polynomials_U.csv` (30001 × 256 public inputs), `q = 3329`, `R = 2^12`.
+- Source: CW305 FPGA capture, IIT Kanpur Settlor Lab.
+
+## Headline result
+
+**204 / 256 coefficients recovered** at medium/high confidence, with the hint
+reproduced end-to-end (and independently re-derived from the period-128 twin).
+The answer is in [`results/final_key_v3.json`](results/final_key_v3.json) and
+[`results/key_guess_v3.csv`](results/key_guess_v3.csv).
+
+| Tier | Criterion | Base pairs | Coefficients |
+|---|---|---|---|
+| **1** | folded split-half **and** independent `j ↔ j+64` agreement | 27 | 108 |
+| **2** | folded split-half only | 24 | 96 |
+| 3 | unresolved (noise floor) | 13 | 52 |
+
+**Tier 1+2 = 204/256.** The remaining 13 base pairs were attacked with five more
+independent methods (§6) and are at the noise floor on every channel this capture
+offers — they are a *data* limit, not a modeling one.
+
+> Ground-truth note: the only externally verifiable coefficients are the hinted
+> `s[0], s[1]` (recovered correctly, and reproduced by the period twin `s[128],
+> s[129]`). Every other value rests on **statistical** validators (split-half
+> agreement, pure-noise false-positive ≈ 0.03% for a 3329-way pick, plus the
+> independent period-128 agreement), not a check against the real `OUT`.
+
+---
+
+## 1. The leakage model: correlate the correction *bit*, not the value
+
+`F` is built from Montgomery multiplications `Montgomery(a,b) = a·b·R⁻¹ mod q`,
+each ending in a conditional subtraction (REDC): compute `u = (t + m·q) >> 12`,
+then `if u >= q: u -= q`. That conditional subtract is real hardware (a
+comparator + mux) and leaks as a **binary, high-swing branch event** — a much
+stronger side channel than the continuous arithmetic value.
+
+Modelling that one bit instead of the value was the key unlock:
+
+| Target at iteration 0 | Value model ρ | Flag model ρ | Margin to 2nd-best |
+|---|---|---|---|
+| `k0` (pair sum) via `m2`'s correction flag | 0.027 | **0.061** | 0.0001 → **0.025** (~30×) |
+
+Noise floor for a single-sample 3329-way pick at N=30001 is ≈ 0.023, so the
+value model barely clears it while the flag model clears it decisively.
+
+## 2. Reverse-engineering the hardware pipeline
+
+Blind scanning of all 1500 samples fails (ghost peaks: guesses equal to powers
+of two or `R` degenerate the model into the *public* input, which leaks on its
+own). The fix was to locate leaks with **zero-guess, fully public quantities**:
+
+- `k1[j] = (u[2j]+u[2j+1]) mod q` correlated against the trace → a clean peak per
+  iteration (`code/k1_scan.py`), linear-fit (`code/fit_period.py`) to
+  **`sample(j) ≈ 4.0006·j + 593.33`** (`k1_fit.npy`).
+- raw `u[idx]` likewise → **`sample(idx) ≈ 1.995·idx + 40.48`**
+  (`code/u_scan.py`, `code/fit_u.py`, `u_fit.npy`).
+
+This exposes three pipeline phases:
+
+| Phase | Work | Samples |
+|---|---|---|
+| 1 | all `m0,m1` Montgomery products, densely pipelined (~2.3 samp/mult) | ~0–590 |
+| 2 | per-iteration combine `k0,k1,k2,m2` (~4 samp/iter) | ~593–1101 |
+| 3 | output write-back `OUT[2j],OUT[2j+1]` | ~1101–1500 |
+
+## 3. Pair-sum recovery `k0[j] = s[2j]+s[2j+1]`
+
+Single-guess (3329-candidate) CPA on `m2 = Montgomery(k0, k1[j])`'s correction
+flag at `round(k1_loc(j)+1)` (`code/folded_recover.py`, `fold_k0`). With the flag
+model the split-half consistency check finally behaves like a real filter:
+**93/128 iterations** pass (vs 1/128 for the value model).
+
+## 4. Splitting each pair into its two coefficients — the breakthrough
+
+The earlier pass declared the individual split "unresolvable." Three moves
+overturned that:
+
+1. **Attack the odd coefficient.** A full leak census at the known `j=0`
+   (`code/census.py`) showed `m1`'s correction flag (odd coeff, at the `a1` load,
+   samples 41–43) leaks at ρ ≈ 0.039 — clearly above the 0.023 floor — while the
+   *even*-coefficient routes (`m0`, `k2`) sit at noise. The even coefficient then
+   comes free: `s_even = (k0 − s_odd) mod q` (`code/split_crosscheck.py`).
+2. **Combine marginal leaks instead of filtering harder.** Once `k0[j]` is known
+   the pair has a single unknown `t = s_even`, so every intermediate is a
+   deterministic function of `t`. Score each candidate by the **sum of squared
+   correlations** across all its leak points (`m1` at 41–43, `m0` at 58, `k2` at
+   577). Validated on `j=0` (recovers 838/2478), split-half consistent on
+   **74/93** pairs (`code/combined_score.py`).
+3. **The secret has period 128: `s[i] = s[i+128]`.** The recovered values
+   collided exactly at `j ↔ j+64`, and this is not an artifact — the public
+   inputs do *not* repeat (`U[:,i] == U[:,i+128]`: 0/128 columns), yet `j` and
+   `j+64` recover identical values from well-separated trace samples, and `j=64`
+   independently reproduces the hint. So `j` and `j+64` are **two independent
+   attacks on the same unknown**.
+
+**Folding `j` with `j+64`** (`code/folded_recover.py`) doubles the leak points
+and SNR (the `j=0` margin tripled, 0.0019 → 0.0063), giving **51/64 base pairs**
+and, after unfolding the period, **204/256 coefficients**. The key and tiers are
+assembled by `code/build_key.py`.
+
+## 5. Confidence tiers
+
+Produced by `code/build_key.py` from `folded_recover.json` + `combined_score.json`:
+
+- **Tier 1 (27 base pairs / 108 coeffs):** folded split-half consistent *and* the
+  two independent single-pair recoveries (`j=b`, `j=b+64`) both high-confidence
+  and in exact agreement.
+- **Tier 2 (24 / 96):** folded split-half consistent only.
+- **Tier 3 (13 / 52):** unresolved — see §6.
+
+Per-point margins are small (~0.002–0.009 throughout); the result works by
+*stacking independent evidence*, not because any single leak is clean.
+
+## 6. The last 13 pairs — five methods, all at the noise floor
+
+The 13 unresolved pairs split into two modes: 8 where the pair-sum `k0` is the
+weak link (`b = 6,10,12,22,24,32,43,61`) and 5 where `k0` is trusted but the
+split won't separate (`b = 4,33,38,49,58`). Every method below recovered **zero**
+additional pairs. Scripts in `code/last13/`, results in `results/`.
+
+| Method | Script | Target | Outcome |
+|---|---|---|---|
+| Trace jitter / alignment | `align_diag.py` | all | **0 shift** — traces already clock-aligned; nothing to fix |
+| `m3`-flag (needs twiddle `ω`) | `calib_m3.py` | both | **Unusable** — `ω[0..127]` is never given; empirical recovery matched no table (0/12 vs Kyber ζ) and just latched onto the `m1`-load samples |
+| Widened/folded `m2`-flag | `improve_k0.py` | 8 `k0`-weak | **0/8** — halves pick unrelated values, margins 1e-5…4e-3 |
+| Widened split + Phase-3 borrow flag `tmp=m2−k2<0` | `split_wide.py` | 5 `k0`-good | **0/5** — margins 3e-5…1e-3 |
+| `m2`-value Hamming-weight | `k0_hw.py` | 8 `k0`-weak | **0/8** — disagrees even with the flag model (pure noise) |
+| Profiled per-value template (LRA) trained on the 51 recovered pairs | `template_attack.py` | all 13 | **0/13** — training R² sits at the overfitting floor (`q/n ≈ 0.0011`) for every split event; a fully learned model finds no signal |
+
+**Conclusion.** The 13 pairs are not "untried" — they are at the noise floor on
+every channel this capture exposes (`m2`-flag/value for the sum;
+`m1`/`m0`/`k2`/borrow for the split; `m3` additionally blocked by the missing
+`ω`). The ceiling for this 30001-trace, 1500-sample dataset with flag/value CPA
+is **204/256**. The genuine fix is **more traces** (SNR grows as √N) or obtaining
+the actual `ω` table to open the `m3` channel.
+
+---
+
+## Repository layout
+
+```
+.
+├── README.md                    ← this document
+├── code/
+│   ├── _paths.py                ← resolves the data dir (env KYBER_DATA, default code/data/)
+│   ├── convert_data.py          ← CSVs → U.npy, T.npy
+│   ├── u_scan.py, fit_u.py      ← Phase-1 load schedule  → u_fit.npy
+│   ├── k1_scan.py, fit_period.py← Phase-2 schedule        → k1_fit.npy
+│   ├── census.py                ← per-sample leak census at j=0 (justifies the model)
+│   ├── split_crosscheck.py      ← shows m1(odd) leaks, m0(even) is noise
+│   ├── combined_score.py        ← single-pair multi-checkpoint split (74/93)
+│   ├── folded_recover.py        ← MAIN pipeline: j⊕j+64 fold → 204/256
+│   ├── build_key.py             ← assembles final_key_v3.json + tiers
+│   ├── data/                    ← u_fit.npy, k1_fit.npy + result JSONs; U/T.npy gitignored
+│   └── last13/                  ← the five extra attacks on the unresolved pairs (§6)
+└── results/                     ← JSON/CSV snapshots of every recovery run
+    ├── final_key_v3.json        ← the answer: s[256], tiers, hint_ok, period_128
+    └── key_guess_v3.csv         ← the answer as a flat CSV
+
+```
+
+## How to run
+
+From the repository root:
+
+```bash
+export KYBER_DATA=$PWD/code/data
+python code/convert_data.py /path/to/csv_dir   # once: builds U.npy, T.npy (~210 MB, gitignored)
+python code/folded_recover.py                   # main recovery → folded_recover.json
+python code/build_key.py                        # → final_key_v3.json, key_guess_v3.csv
+```
+
+`u_fit.npy` / `k1_fit.npy` are committed, so the schedule scans
+(`u_scan`/`k1_scan` + `fit_*`) only need re-running to reproduce them from
+scratch. Everything reads/writes the one directory `$KYBER_DATA`.
