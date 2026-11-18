@@ -129,18 +129,20 @@ additional pairs. Scripts in `code/last13/`, results in `results/`.
 | Method | Script | Target | Outcome |
 |---|---|---|---|
 | Trace jitter / alignment | `align_diag.py` | all | **0 shift** — traces already clock-aligned; nothing to fix |
-| `m3`-flag (needs twiddle `ω`) | `calib_m3.py` | both | **Unusable** — `ω[0..127]` is never given; empirical recovery matched no table (0/12 vs Kyber ζ) and just latched onto the `m1`-load samples |
+| `m3` flag/value + `OUT[i]` carry | `calib_m3.py`, `calib_m3_ref.py`, `calib_m3_ref2.py` | both | **Dead.** The challenge PDF fixes `ω` as the Kyber reference twiddle table (not printed, but a known constant). Tested directly on known pairs with every table form (raw `17^brv(k)`, Montgomery `·2^12` and `·2^16`, `·R⁻¹`) and every model (`m3` flag, `m3` value, `OUT[i]` value, `OUT[i]` carry): **all at the noise floor** (0–2/32 hits = chance). `m3` carries no usable signal in this capture, regardless of `ω`. |
 | Widened/folded `m2`-flag | `improve_k0.py` | 8 `k0`-weak | **0/8** — halves pick unrelated values, margins 1e-5…4e-3 |
 | Widened split + Phase-3 borrow flag `tmp=m2−k2<0` | `split_wide.py` | 5 `k0`-good | **0/5** — margins 3e-5…1e-3 |
 | `m2`-value Hamming-weight | `k0_hw.py` | 8 `k0`-weak | **0/8** — disagrees even with the flag model (pure noise) |
 | Profiled per-value template (LRA) trained on the 51 recovered pairs | `template_attack.py` | all 13 | **0/13** — training R² sits at the overfitting floor (`q/n ≈ 0.0011`) for every split event; a fully learned model finds no signal |
 
 **Conclusion.** The 13 pairs are not "untried" — they are at the noise floor on
-every channel this capture exposes (`m2`-flag/value for the sum;
-`m1`/`m0`/`k2`/borrow for the split; `m3` additionally blocked by the missing
-`ω`). The ceiling for this 30001-trace, 1500-sample dataset with flag/value CPA
-is **204/256**. The genuine fix is **more traces** (SNR grows as √N) or obtaining
-the actual `ω` table to open the `m3` channel.
+every channel this capture exposes: `m2`-flag/value for the sum;
+`m1`/`m0`/`k2`/borrow for the split; and `m3`/`OUT[i]` (now tested with the
+correct known Kyber `ω` table, confirmed dead). The ceiling for this
+30001-trace, 1500-sample dataset is **204/256**. The only remaining lever is
+**more traces** — correlation SNR grows as √N, so a second capture of the same
+secret key would lift the floor and likely crack several of the 13. This is a
+*data* limit, not a modeling one.
 
 ---
 
