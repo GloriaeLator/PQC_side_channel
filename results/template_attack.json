@@ -1,0 +1,67 @@
+{
+ "method": "profiled per-value template (LRA) trained on 51 high-confidence base pairs",
+ "training_R2_per_sample": {
+  "m1": [
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0014,
+   0.0013,
+   0.0011,
+   0.0011,
+   0.0013
+  ],
+  "m0": [
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011
+  ],
+  "k2": [
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0011,
+   0.0012,
+   0.0012
+  ],
+  "m2": [
+   0.0011,
+   0.0011,
+   0.0022,
+   0.0024,
+   0.0016,
+   0.0011,
+   0.0027,
+   0.0031
+  ]
+ },
+ "overfitting_floor": "R2 ~= q/n = 3329/30001 ~= 0.0011 (what a per-value mean explains by chance)",
+ "note": "R2 for all split events (m1,m0,k2) sits exactly at the overfitting floor; m2 (k0 channel) is marginally above at 2 samples. Run halted after the diagnostic + first pairs made the 0/13 outcome certain (~3 min/pair).",
+ "pairs_completed": [
+  {
+   "b": 4,
+   "mode": "split",
+   "split_sh": false,
+   "margin": 0.0,
+   "recovered": false
+  },
+  {
+   "b": 6,
+   "mode": "k0+split",
+   "k0_sh": true,
+   "k0_margin": 2e-05,
+   "split_sh": false,
+   "margin": 0.0,
+   "recovered": false
+  }
+ ],
+ "newly_recovered": 0,
+ "conclusion": "A fully learned leakage model finds no exploitable signal above the noise floor for the split intermediates of the 13 pairs."
+}

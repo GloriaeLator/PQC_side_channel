@@ -1,0 +1,5 @@
+# large regenerable arrays (recreate with convert_data.py)
+U.npy
+T.npy
+u_peaks.npy
+k1_peaks.npy
