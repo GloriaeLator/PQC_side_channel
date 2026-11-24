@@ -11,11 +11,13 @@ observing `OUT`**. Hint: `s[0] = 838`, `s[1] = 2478`.
 
 ## Headline result
 
-**212 / 256 coefficients recovered** at medium/high confidence, with the hint
+**216 / 256 coefficients recovered** at medium/high confidence, with the hint
 reproduced end-to-end (and independently re-derived from the period-128 twin).
-The answer is in [`results/final_key_v4.json`](results/final_key_v4.json) and
-[`results/key_guess_v4.csv`](results/key_guess_v4.csv) (`v3` kept for history —
-see §7 for what changed).
+The answer is in [`results/final_key_v5.json`](results/final_key_v5.json) and
+[`results/key_guess_v5.csv`](results/key_guess_v5.csv) (`v3`/`v4` kept for
+history — see §7 for round 2 and §8 for round 3). Round 3 (§8) adds one more
+base pair (`b=43`, +4 coeffs) with a matched-filter detector, and confirms the
+pair-sum of a second (`b=12`).
 
 | Tier | Criterion | Base pairs | Coefficients |
 |---|---|---|---|
@@ -191,6 +193,37 @@ remains the only lever beyond this point.
 
 ---
 
+## 8. Round 3 — a matched-filter detector recovers one more pair (212 → 216)
+
+Rounds 1-2 scored each correction-flag channel at its single best trace column.
+The flag event is not one sample wide (~4 samples/iteration), so a single column
+discards SNR. Round 3 (`code/round3/`) swaps the single-sample correlation for
+the **matched filter** — the SNR-optimal linear detector for a known-shape
+signal in noise: learn the flag's leakage shape `tau` over a ±3-sample window
+from the 212 already-recovered coefficients, project each trace window onto
+`tau`, and correlate the public-input-predicted flag against that projection.
+Nothing else changes — same public-input flag model, same period-128 fold, same
+independent-leg gold standard, same calibrated null.
+
+- **`b=43` → Tier 1.** The matched-filter `k0` legs agree (`j=43, j=107 →
+  k0=3293`, the value round 1 had but could not confirm), the null gives 0/20
+  false agreements, and the `m1` split legs independently agree (`s_odd=984`,
+  `s_even=2309`), with the round-1 fold split already split-half consistent.
+  Both channels cross-validate → promoted by `code/round3/promote_v5.py` into
+  [`results/final_key_v5.json`](results/final_key_v5.json). **216/256.**
+- **`b=12` pair-sum confirmed** (`k0=3324`, legs agree, null-calibrated), but
+  its split does not cross-validate, so it stays Tier 3 with `s_even + s_odd ==
+  3324` recorded as a constraint rather than a full recovery.
+- The other stuck pairs show **no** leg agreement even under the optimal
+  detector (including the full `m0+m1+k2` matched-filter split, all split-half
+  inconsistent). When the SNR-optimal detector plus the period twin still finds
+  nothing, the remaining 10 pairs (40 coefficients: `4, 6, 12, 22, 24, 33, 38,
+  49, 58, 61`) are a **data limit, not a modelling one** — true correlation
+  ~0.015 under a ~0.023 floor needs ~2.3× more traces (~70k vs 30,001). More
+  capture data is the only remaining lever.
+
+---
+
 ## Repository layout
 
 ```
@@ -229,6 +262,8 @@ python code/build_key.py                        # → final_key_v3.json, key_gue
 python code/round2/joint_k0_test.py              # joint channel + calibrated null → joint_k0_test.json
 python code/round2/verify_b10.py                 # independent j vs j+64 cross-check
 python code/round2/promote_key.py                # → final_key_v4.json, key_guess_v4.csv (212/256)
+python code/round3/matched_filter.py             # matched-filter detector → matched_filter.json
+python code/round3/promote_v5.py                 # → final_key_v5.json, key_guess_v5.csv (216/256)
 ```
 
 `u_fit.npy` / `k1_fit.npy` are committed, so the schedule scans
