@@ -1,0 +1,85 @@
+{
+ "tau_m2": [
+  0.009,
+  0.03,
+  -0.628,
+  -0.66,
+  -0.402,
+  -0.082,
+  0.011
+ ],
+ "tau_m1": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "control": {
+  "0": {
+   "note": "reproduces ground truth"
+  },
+  "1": {
+   "note": "reproduces ground truth"
+  },
+  "2": {
+   "note": "reproduces ground truth"
+  },
+  "3": {
+   "note": "reproduces ground truth"
+  }
+ },
+ "null_leg_agreement": "0/20",
+ "k0_weak": {
+  "6": {
+   "k0_fold": 298,
+   "k0_leg_j": 298,
+   "k0_leg_j64": 622,
+   "k0_agree": false
+  },
+  "12": {
+   "k0_fold": 3324,
+   "k0_leg_j": 3324,
+   "k0_leg_j64": 3324,
+   "k0_agree": true,
+   "k0": 3324,
+   "s_odd_leg_j": 2382,
+   "s_odd_leg_j64": 143,
+   "split_agree": false,
+   "s_odd": null,
+   "s_even": null
+  },
+  "22": {
+   "k0_fold": 3302,
+   "k0_leg_j": 278,
+   "k0_leg_j64": 2061,
+   "k0_agree": false
+  },
+  "24": {
+   "k0_fold": 3190,
+   "k0_leg_j": 139,
+   "k0_leg_j64": 3190,
+   "k0_agree": false
+  },
+  "43": {
+   "k0_fold": 3293,
+   "k0_leg_j": 3293,
+   "k0_leg_j64": 3293,
+   "k0_agree": true,
+   "k0": 3293,
+   "s_odd_leg_j": 984,
+   "s_odd_leg_j64": 984,
+   "split_agree": true,
+   "s_odd": 984,
+   "s_even": 2309
+  },
+  "61": {
+   "k0_fold": 156,
+   "k0_leg_j": 1892,
+   "k0_leg_j64": 156,
+   "k0_agree": false
+  }
+ }
+}
