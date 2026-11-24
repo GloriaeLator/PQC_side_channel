@@ -11,20 +11,23 @@ observing `OUT`**. Hint: `s[0] = 838`, `s[1] = 2478`.
 
 ## Headline result
 
-**204 / 256 coefficients recovered** at medium/high confidence, with the hint
+**212 / 256 coefficients recovered** at medium/high confidence, with the hint
 reproduced end-to-end (and independently re-derived from the period-128 twin).
-The answer is in [`results/final_key_v3.json`](results/final_key_v3.json) and
-[`results/key_guess_v3.csv`](results/key_guess_v3.csv).
+The answer is in [`results/final_key_v4.json`](results/final_key_v4.json) and
+[`results/key_guess_v4.csv`](results/key_guess_v4.csv) (`v3` kept for history —
+see §7 for what changed).
 
 | Tier | Criterion | Base pairs | Coefficients |
 |---|---|---|---|
-| **1** | folded split-half **and** independent `j ↔ j+64` agreement | 27 | 108 |
+| **1** | folded split-half **and** independent `j ↔ j+64` agreement | 29 | 116 |
 | **2** | folded split-half only | 24 | 96 |
-| 3 | unresolved (noise floor) | 13 | 52 |
+| 3 | unresolved (noise floor) | 11 | 44 |
 
-**Tier 1+2 = 204/256.** The remaining 13 base pairs were attacked with five more
-independent methods (§6) and are at the noise floor on every channel this capture
-offers — they are a *data* limit, not a modeling one.
+**Tier 1+2 = 212/256.** Two of the original 13 unresolved base pairs
+(`b = 10, 32`) were recovered in a second round (§7) by combining two k0 leak
+channels and judging the result against a calibrated null instead of a bare
+margin. The remaining 11 are at the noise floor on every channel across both
+rounds — a *data* limit, not a modeling one.
 
 > Ground-truth note: the only externally verifiable coefficients are the hinted
 > `s[0], s[1]` (recovered correctly, and reproduced by the period twin `s[128],
@@ -135,14 +138,56 @@ additional pairs. Scripts in `code/last13/`, results in `results/`.
 | `m2`-value Hamming-weight | `k0_hw.py` | 8 `k0`-weak | **0/8** — disagrees even with the flag model (pure noise) |
 | Profiled per-value template (LRA) trained on the 51 recovered pairs | `template_attack.py` | all 13 | **0/13** — training R² sits at the overfitting floor (`q/n ≈ 0.0011`) for every split event; a fully learned model finds no signal |
 
-**Conclusion.** The 13 pairs are not "untried" — they are at the noise floor on
-every channel this capture exposes: `m2`-flag/value for the sum;
-`m1`/`m0`/`k2`/borrow for the split; and `m3`/`OUT[i]` (now tested with the
-correct known Kyber `ω` table, confirmed dead). The ceiling for this
-30001-trace, 1500-sample dataset is **204/256**. The only remaining lever is
-**more traces** — correlation SNR grows as √N, so a second capture of the same
-secret key would lift the floor and likely crack several of the 13. This is a
-*data* limit, not a modeling one.
+**Conclusion (end of round 1).** The 13 pairs were not "untried" — they sat at
+the noise floor on every channel tried so far: `m2`-flag/value for the sum;
+`m1`/`m0`/`k2`/borrow for the split; and `m3`/`OUT[i]` (tested with the correct
+known Kyber `ω` table, confirmed dead). §7 picks two of these 13 back up with a
+refined method and recovers them; the other 11 remain at the floor.
+
+## 7. Round 2 — joint channels + a calibrated null recover 2 more pairs
+
+Round 1 tested the `m2`-flag (`improve_k0.py`) and `m2`-value Hamming weight
+(`k0_hw.py`) **separately** for the 8 `k0`-weak pairs, and judged "signal or
+noise" by eyeballing the top-two margin — exactly the failure mode where a
+lone best-looking candidate can be a ghost peak. `code/round2/joint_k0_test.py`
+fixes both:
+
+1. **Pool both channels into one statistic.** Sum of squared correlations from
+   the flag model *and* the HW model together (folded over `b`, `b+64`), so
+   sub-floor evidence in each can reinforce instead of being discarded alone.
+2. **Calibrate a null instead of reading margins by eye.** The identical
+   pipeline is run on all 64 base pairs with the trace window shifted hundreds
+   of samples away from any real timing location (no causal link to the
+   computation) — 192 samples of what "pure noise" produces as its best-of-3329
+   score (`p95≈0.0069, p99≈0.0075, max≈0.0078`). Validated with a positive
+   control: all 6 known-good pairs tested this way score 0.010–0.028 (well
+   clear of the null) and reproduce ground truth exactly.
+
+Judged against that null, the 8 pairs split cleanly: `b = 6, 12` sit right at
+the ceiling (just above p99, but *below* the null's own observed max — not
+distinguishable from noise); `b = 22, 24, 43, 61` are flatly sub-floor; `b = 10,
+32` clear the null's **absolute max**, not just a percentile.
+
+**Independent cross-check, not just the joint statistic.** For `b = 10, 32`,
+the *unfolded* single-iteration recoveries at `j=b` and `j=b+64` — different
+public inputs, different trace samples, no shared statistic — were computed
+separately (`code/round2/verify_b10.py`) and **agree exactly**: `j=10`/`j=74`
+both give `k0=940`; `j=32`/`j=96` both give `k0=808`. Two independent 3329-way
+picks landing on the same value by chance is ≈0.03% each; getting this for 2
+of 8 tested pairs by chance is ≈2.5×10⁻⁶ — the same false-positive argument
+that calibrated Tier 1 in round 1. The splits for both (`s_even=1476,
+s_odd=2793` for `b=10`; `s_even=2452, s_odd=1685` for `b=32`) were *already*
+split-half consistent in `folded_recover.json` from round 1 — this round only
+needed to independently re-confirm `k0`. Both are promoted to Tier 1
+(`code/round2/promote_key.py` → `final_key_v4.json`, `key_guess_v4.csv`).
+
+The other 6 (`b = 6, 12, 22, 24, 43, 61`) show **no** such agreement between
+their unfolded legs — confirmed noise, not just untested. **11 base pairs (44
+coefficients) remain unresolved**: `4, 6, 12, 22, 24, 33, 38, 43, 49, 58, 61`.
+The same four extra angles from round 2 (finer periodicity, input anomalies, the
+small-norm/inverse-NTT algebraic constraint, a formula-alignment check — see
+`code/round2/README.md`) found nothing further on these 11; more capture data
+remains the only lever beyond this point.
 
 ---
 
@@ -162,10 +207,13 @@ secret key would lift the floor and likely crack several of the 13. This is a
 │   ├── folded_recover.py        ← MAIN pipeline: j⊕j+64 fold → 204/256
 │   ├── build_key.py             ← assembles final_key_v3.json + tiers
 │   ├── data/                    ← u_fit.npy, k1_fit.npy + result JSONs; U/T.npy gitignored
-│   └── last13/                  ← the five extra attacks on the unresolved pairs (§6)
+│   ├── last13/                  ← round 1's five extra attacks on the unresolved pairs (§6)
+│   └── round2/                  ← round 2 (§7): joint k0 test, independent cross-check,
+│                                   key promotion, plus 4 dead-end pathways (own README)
 └── results/                     ← JSON/CSV snapshots of every recovery run
-    ├── final_key_v3.json        ← the answer: s[256], tiers, hint_ok, period_128
-    └── key_guess_v3.csv         ← the answer as a flat CSV
+    ├── final_key_v3.json        ← round 1 answer (204/256) — kept for history
+    ├── final_key_v4.json        ← CURRENT answer: s[256], tiers, hint_ok, period_128 (212/256)
+    └── key_guess_v4.csv         ← the current answer as a flat CSV
 
 ```
 
@@ -177,7 +225,10 @@ From the repository root:
 export KYBER_DATA=$PWD/code/data
 python code/convert_data.py /path/to/csv_dir   # once: builds U.npy, T.npy (~210 MB, gitignored)
 python code/folded_recover.py                   # main recovery → folded_recover.json
-python code/build_key.py                        # → final_key_v3.json, key_guess_v3.csv
+python code/build_key.py                        # → final_key_v3.json, key_guess_v3.csv (204/256)
+python code/round2/joint_k0_test.py              # joint channel + calibrated null → joint_k0_test.json
+python code/round2/verify_b10.py                 # independent j vs j+64 cross-check
+python code/round2/promote_key.py                # → final_key_v4.json, key_guess_v4.csv (212/256)
 ```
 
 `u_fit.npy` / `k1_fit.npy` are committed, so the schedule scans
