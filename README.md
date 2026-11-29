@@ -21,14 +21,15 @@ pair-sum of a second (`b=12`).
 
 | Tier | Criterion | Base pairs | Coefficients |
 |---|---|---|---|
-| **1** | folded split-half **and** independent `j ↔ j+64` agreement | 29 | 116 |
+| **1** | folded split-half **and** independent `j ↔ j+64` agreement | 30 | 120 |
 | **2** | folded split-half only | 24 | 96 |
-| 3 | unresolved (noise floor) | 11 | 44 |
+| 3 | unresolved (noise floor) | 10 | 40 |
 
-**Tier 1+2 = 212/256.** Two of the original 13 unresolved base pairs
+**Tier 1+2 = 216/256.** Two of the original 13 unresolved base pairs
 (`b = 10, 32`) were recovered in a second round (§7) by combining two k0 leak
 channels and judging the result against a calibrated null instead of a bare
-margin. The remaining 11 are at the noise floor on every channel across both
+margin, and a third (`b = 43`) in round 3 (§8) with a matched-filter detector.
+The remaining 10 are at the noise floor on every channel across all three
 rounds — a *data* limit, not a modeling one.
 
 > Ground-truth note: the only externally verifiable coefficients are the hinted
